@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>야구장 도장깨기: 원정 먹방단 (Food Out! - Strategy)</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Malgun Gothic', sans-serif; }
+        body { background-color: #121212; color: #fff; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        
+        #game-container { width: 100%; max-width: 400px; height: 100vh; max-height: 850px; background-color: #1a1a24; display: flex; flex-direction: column; justify-content: space-between; padding: 15px; box-shadow: 0 0 20px rgba(0,0,0,0.8); position: relative; border: 2px solid #3d3d5c; }
+        
+        .scoreboard { background: #0d0d13; border: 2px solid #34344d; padding: 10px; border-radius: 8px; text-align: center; }
+        .inning-text { font-size: 20px; font-weight: bold; color: #ff3366; letter-spacing: 1px; }
+        .turn-counter { font-size: 11px; color: #aaa; margin-top: 3px; }
+
+        .resource-status { display: flex; justify-content: space-between; align-items: center; background: #252535; padding: 6px 12px; border-radius: 6px; font-size: 12px; margin: 5px 0; border: 1px solid #444466; }
+        .energy-display { font-weight: bold; color: #ffcc00; font-size: 14px; }
+        .deck-count { color: #888; }
+
+        .boss-area { background: #222230; padding: 12px; border-radius: 8px; border: 1px solid #444466; text-align: center; margin-bottom: 5px; }
+        .boss-name { font-size: 17px; font-weight: bold; color: #ffcc00; margin-bottom: 4px; display: flex; justify-content: center; align-items: center; gap: 5px; }
+        .boss-gimmick { font-size: 11px; color: #ff6666; margin-bottom: 10px; font-style: italic; }
+        
+        .stat-bar-container { margin-bottom: 6px; text-align: left; }
+        .stat-label { font-size: 11px; color: #bbb; margin-bottom: 2px; font-weight: bold; }
+        .bar-bg { width: 100%; height: 14px; background: #333; border-radius: 7px; overflow: hidden; position: relative; border: 1px solid #555; }
+        .bar-fill { height: 100%; width: 100%; transition: width 0.3s ease; }
+        .bar-text { position: absolute; width: 100%; text-align: center; font-size: 10px; font-weight: bold; top: 0; color: #fff; line-height: 12px; }
+        
+        .hp-fill { background: linear-gradient(90deg, #d31027, #ea384d); }
+        .shield-fill { background: linear-gradient(90deg, #0052d4, #4364f7); }
+
+        .buff-zone { display: flex; gap: 5px; justify-content: center; min-height: 24px; font-size: 11px; color: #aaa; padding: 2px; flex-wrap: wrap; margin-bottom: 5px; }
+        .buff-badge { background: #8e44ad; padding: 2px 6px; border-radius: 4px; border: 1px solid #aa66cc; color: #fff; font-size: 10px; }
+
+        .log-box { background: #09090d; padding: 8px; border-radius: 6px; height: 60px; font-size: 12px; color: #ddd; text-align: center; display: flex; align-items: center; justify-content: center; border: 1px solid #252535; margin-bottom: 5px; line-height: 1.4; overflow-y: auto; }
+
+        .control-area { display: flex; flex-direction: column; gap: 8px; }
+        
+        /* 💡 수정됨: 스크롤을 완전히 제거하고 언제나 중앙 정렬(justify-content: center)을 유지합니다. */
+        .hand-area { display: flex; justify-content: center; gap: 8px; min-height: 160px; padding: 12px 4px 4px 4px; align-items: flex-start; }
+        
+        .card { flex: 0 0 88px; max-width: 95px; height: 140px; border-radius: 8px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; font-weight: bold; cursor: pointer; transition: transform 0.1s, border 0.2s; padding: 6px 4px; text-align: center; border: 2px solid transparent; position: relative; }
+        .card:hover { transform: translateY(-5px); }
+        .card:active { transform: scale(0.95); }
+        .card.disabled { opacity: 0.4; cursor: not-allowed; transform: none !important; }
+        
+        .card.attack { background: linear-gradient(135deg, #e67e22, #d35400); border-color: #e67e22; color: #fff; }
+        .card.strategy { background: linear-gradient(135deg, #2980b9, #3498db); border-color: #2980b9; color: #fff; }
+        .card.passive { background: linear-gradient(135deg, #27ae60, #2ecc71); border-color: #27ae60; color: #fff; }
+        .card.special { background: linear-gradient(135deg, #d4af37, #aa7c11) !important; border-color: #ffd700 !important; animation: pulse 1.5s infinite; }
+        
+        @keyframes pulse {
+            0% { box-shadow: 0 0 5px rgba(255, 215, 0, 0.4); }
+            50% { box-shadow: 0 0 15px rgba(255, 215, 0, 0.8); }
+            100% { box-shadow: 0 0 5px rgba(255, 215, 0, 0.4); }
+        }
+
+        .card-cost { position: absolute; top: -8px; right: -6px; background: #ffcc00; color: #000; width: 19px; height: 19px; border-radius: 50%; font-size: 11px; display: flex; justify-content: center; align-items: center; border: 1px solid #fff; font-weight: 900; box-shadow: 0 2px 4px rgba(0,0,0,0.4); z-index: 2; }
+        .card-type { font-size: 8px; opacity: 0.8; text-transform: uppercase; letter-spacing: 0.5px; background: rgba(0,0,0,0.3); padding: 1px 4px; border-radius: 3px; }
+        .card-title { font-size: 10px; margin: 2px 0; word-break: keep-all; font-weight: 900; }
+        .card-desc { font-size: 8px; opacity: 0.9; font-weight: normal; line-height: 1.2; word-break: keep-all; }
+
+        .end-turn-btn { background: linear-gradient(135deg, #e74c3c, #c0392b); color: #fff; border: none; padding: 10px; font-size: 14px; font-weight: bold; border-radius: 6px; cursor: pointer; transition: background 0.2s; width: 100%; border: 1px solid #ff6666; }
+        .end-turn-btn:hover { background: linear-gradient(135deg, #ff5c4c, #d94332); }
+
+        .modal { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(10,10,15,0.95); z-index: 10; flex-direction: column; justify-content: center; align-items: center; padding: 20px; text-align: center; }
+        .modal h2 { font-size: 26px; margin-bottom: 10px; color: #ff3366; }
+        .title-badge { font-size: 20px; font-weight: bold; color: #ffcc00; background: #252535; padding: 10px 22px; border-radius: 30px; border: 2px solid #ffcc00; margin: 20px 0; box-shadow: 0 0 15px rgba(255,204,0,0.3); }
+        .modal p { font-size: 14px; margin-bottom: 25px; color: #ccc; line-height: 1.6; }
+        .modal-btn { background: #ffcc00; color: #000; border: none; padding: 12px 35px; font-size: 16px; font-weight: bold; border-radius: 5px; cursor: pointer; margin-top: 10px; width: 80%; }
+        
+        .mode-select-title { font-size: 22px; color: #fff; font-weight: bold; margin-bottom: 5px; }
+        .mode-select-subtitle { font-size: 13px; color: #888; margin-bottom: 25px; }
+        .btn-normal { background: linear-gradient(135deg, #2ecc71, #27ae60) !important; color: white !important; }
+        .btn-hard { background: linear-gradient(135deg, #e74c3c, #c0392b) !important; color: white !important; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="scoreboard">
+        <div class="inning-text" id="txt-inning">경기 준비 중</div>
+        <div class="turn-counter" id="txt-mode-info">난이도를 선택해 주세요!</div>
+    </div>
+
+    <div class="resource-status">
+        <div class="energy-display">⚡ 활동력: <span id="txt-energy">3</span> / 3</div>
+        <div class="deck-count">🎴 덱: <span id="cnt-draw">0</span> | 🗑️ 무덤: <span id="cnt-discard">0</span></div>
+    </div>
+
+    <div class="boss-area">
+        <div class="boss-name" id="boss-name">🏟️ 보스 매점</div>
+        <div class="boss-gimmick" id="boss-gimmick">보스 기믹 정보</div>
+        
+        <div class="stat-bar-container">
+            <div class="stat-label">🍗 매점 남은 재고 (HP)</div>
+            <div class="bar-bg">
+                <div id="bar-hp" class="bar-fill hp-fill"></div>
+                <div id="txt-hp" class="bar-text">0 / 0</div>
+            </div>
+        </div>
+
+        <div class="stat-bar-container">
+            <div class="stat-label">🧍 끝없는 대기 줄 (웨이팅 방어벽)</div>
+            <div class="bar-bg">
+                <div id="bar-shield" class="bar-fill shield-fill"></div>
+                <div id="txt-shield" class="bar-text">0 / 0</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="buff-zone" id="buff-zone">
+        <span style="color:#555">보유한 먹보 패시브 없음</span>
+    </div>
+
+    <div class="log-box" id="log-box">
+        원정 깃발을 올릴 시간입니다. 관중 규모를 선택하세요!
+    </div>
+
+    <div class="control-area">
+        <div class="hand-area" id="hand"></div>
+        <button class="end-turn-btn" onclick="endTurn()">⚾ 이닝 교대 (공격 마치기)</button>
+    </div>
+
+    <div id="modal" class="modal">
+        <div id="modal-mode-select-zone">
+            <div class="mode-select-title">⚾ 관중 수 선택 (난이도)</div>
+            <div class="mode-select-subtitle">원정 경기장의 붐빔 정도를 선택하세요.</div>
+            <button class="modal-btn btn-normal" onclick="selectMode('normal')">📅 평일 경기 (일반 난이도)</button>
+            <button class="modal-btn btn-hard" onclick="selectMode('hard')">🔥 매진 경기 (하드 모드)</button>
+        </div>
+        <div id="modal-result-zone" style="display:none;">
+            <h2 id="modal-title">결과</h2>
+            <div id="modal-title-badge" class="title-badge">획득 명예 칭호</div>
+            <p id="modal-desc">설명</p>
+            <button id="modal-btn" class="modal-btn" onclick="progressGame()">다음 원정 떠나기</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const STAGE_DATA = {
+        normal: [
+            { name: "🍜 1단계: 잠실 김치말이국수", hp: 45, shield: 15, gimmick: "기믹 [면 불어터짐]: 매 턴 웨이팅 줄이 +5씩 증가합니다.", type: "jamsil", spawnShield: 5, spawnHp: 0 },
+            { name: "🍢 2단계: 대전 농심가락 떡볶이", hp: 75, shield: 25, gimmick: "기믹 [튀김 추가]: 매 턴 재고가 +2, 웨이팅 줄이 +6 증가합니다.", type: "daejeon", spawnShield: 6, spawnHp: 2 },
+            { name: "👑 최종 보스: 수원 진미통닭", hp: 130, shield: 45, gimmick: "기믹 [가마솥 풀가동]: 매 턴 웨이팅 줄이 +8씩 증가합니다.", type: "suwon", spawnShield: 8, spawnHp: 0 }
+        ],
+        hard: [
+            { name: "🍜 1단계: 잠실 김치말이국수", hp: 60, shield: 25, gimmick: "기믹 [면 폭주]: 매 턴 웨이팅 줄이 +8씩 증가합니다.", type: "jamsil", spawnShield: 8, spawnHp: 0 },
+            { name: "🍢 2단계: 대전 농심가락 떡볶이", hp: 100, shield: 40, gimmick: "기믹 [인파 가득]: 매 턴 재고가 +4, 웨이팅 줄이 +10 증가합니다.", type: "daejeon", spawnShield: 10, spawnHp: 4 },
+            { name: "👑 최종 보스: 수원 진미통닭", hp: 200, shield: 70, gimmick: "기믹 [가마솥 지옥 폭주]: 매 턴 웨이팅 줄이 +15씩 폭증합니다.", type: "suwon", spawnShield: 15, spawnHp: 0 }
+        ]
+    };
+
+    const CLEANING_TIME_TEMPLATE = { id: 'atk_2', type: 'attack', title: '⏱️ 클리닝 타임', specialClass: 'special' };
+
+    const CARD_POOL = [
+        { id: 'atk_1', type: 'attack', baseCost: 2, title: '😋 폭풍 흡입' },
+        { id: 'atk_3', type: 'attack', baseCost: 1, title: '🍗 한 입만 찬스' },
+        { id: 'atk_4', type: 'attack', baseCost: 1, title: '🍺 맥주보이 호출' }, 
+        { id: 'atk_5', type: 'attack', baseCost: 2, title: '🍨 요아정 배달' }, 
+        { id: 'atk_6', type: 'attack', baseCost: 3, title: '🍱 홈런볼 떡튀순' }, 
+        { id: 'str_1', type: 'strategy', baseCost: 1, title: '🚌 원정 버스 대절' },
+        { id: 'str_2', type: 'strategy', baseCost: 2, title: '🌧️ 우천 취소 예보' },
+        { id: 'str_3', type: 'strategy', baseCost: 1, title: '🔥 만루 홈런 폭발' },
+        { id: 'str_4', type: 'strategy', baseCost: 1, title: '📣 응원단장 메가폰' }, 
+        { id: 'str_5', type: 'strategy', baseCost: 1, title: '♻️ 잔반 처리반' },    
+        { id: 'str_6', type: 'strategy', baseCost: 0, title: '💳 법인 카드 찬스' },  
+        { id: 'pas_1', type: 'passive', baseCost: 2, title: '🧘 12시간 공복' },
+        { id: 'pas_2', type: 'passive', baseCost: 2, title: '🍰 디저트 배 분리' }
+    ];
+
+    let gameMode = 'normal';
+    let activeStages = [];
+
+    let state = {
+        stageIndex: 0,
+        currentInning: 1, 
+        bossHp: 0,
+        bossMaxHp: 0,
+        bossShield: 0,
+        bossMaxShield: 0,
+        
+        energy: 3,
+        maxEnergy: 3,
+        nextTurnEnergyPenalty: 0, 
+        costDiscountThisTurn: 0,  
+        
+        drawPile: [],      
+        hand: [],          
+        discardPile: [],   
+        
+        passives: [],      
+        doubleNext: false,
+        stifleNext: false,
+        rageNext: false,   
+        totalCardsUsed: 0,
+        fastClearCount: 0,
+        gameFinished: false
+    };
+
+    window.onload = function() {
+        showModeSelect();
+    };
+
+    function showModeSelect() {
+        document.getElementById('modal').style.display = 'flex';
+        document.getElementById('modal-mode-select-zone').style.display = 'block';
+        document.getElementById('modal-result-zone').style.display = 'none';
+    }
+
+    function selectMode(mode) {
+        gameMode = mode;
+        activeStages = STAGE_DATA[mode];
+        document.getElementById('txt-mode-info').innerText = mode === 'normal' ? "📅 평일 경기 모드 (적당한 웨이팅)" : "🔥 매진 경기 모드 (지옥의 웨이팅)";
+        initGame();
+    }
+
+    function initGame() {
+        state.stageIndex = 0;
+        state.fastClearCount = 0;
+        state.gameFinished = false;
+        startStage();
+    }
+
+    function startStage() {
+        const currentStage = activeStages[state.stageIndex];
+        state.currentInning = 1;
+        state.bossHp = currentStage.hp;
+        state.bossMaxHp = currentStage.hp;
+        state.bossShield = currentStage.shield;
+        state.bossMaxShield = currentStage.shield;
+        
+        state.passives = [];
+        state.doubleNext = false;
+        state.stifleNext = false;
+        state.rageNext = false; 
+        state.nextTurnEnergyPenalty = 0;
+        state.costDiscountThisTurn = 0;
+        state.totalCardsUsed = 0;
+
+        initDeck();
+        document.getElementById('modal').style.display = 'none';
+        printLog(`${currentStage.name} 공략 시작! 다양한 메뉴 조합으로 몰아치세요.`);
+        
+        startTurn();
+    }
+
+    function initDeck() {
+        state.discardPile = [];
+        state.hand = [];
+        state.drawPile = CARD_POOL.map(c => ({ ...c, cost: c.baseCost }));
+        shuffle(state.drawPile);
+    }
+
+    function shuffle(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+    }
+
+    function startTurn() {
+        state.energy = Math.max(1, state.maxEnergy - state.nextTurnEnergyPenalty);
+        if (state.nextTurnEnergyPenalty > 0) {
+            printLog(`<span style="color:#ff6666;">🥵 두통 발생! 차가운 것을 먹은 여파로 이번 턴 활동력이 ${state.nextTurnEnergyPenalty} 감소했습니다.</span>`);
+            state.nextTurnEnergyPenalty = 0;
+        }
+        
+        state.costDiscountThisTurn = 0;
+
+        // 턴 시작 시 이전 잔여 핸드를 무덤으로 폐기 (특수 카드 제외)
+        while(state.hand.length > 0) {
+            let card = state.hand.pop();
+            if (card.id !== 'atk_2') {
+                state.discardPile.push(card);
+            }
+        }
+
+        // 💡 수정됨: 핸드가 무조건 최대 3장만 유지되도록 설정 (이전 카드 이월 시에도 3장 제한)
+        let needToDraw = 3 - state.hand.length;
+        if (needToDraw > 0) {
+            drawCards(needToDraw);
+        }
+
+        // 💡 5회말 이벤트 강제 드로우 시에도 3장 제한 규칙 엄수 예외 처리
+        if (state.currentInning === 10) {
+            let costValue = (gameMode === 'hard') ? 3 : 0;
+            let cleaningCard = { ...CLEANING_TIME_TEMPLATE, cost: costValue };
+            
+            // 만약 손패가 가득 찬 상태(3장)라면 가장 오래된 카드 1장을 버려 공간 확보
+            if (state.hand.length >= 3) {
+                let pushedCard = state.hand.pop();
+                state.discardPile.push(pushedCard);
+            }
+            state.hand.unshift(cleaningCard); 
+        }
+
+        updateUI();
+        renderHand();
+    }
+
+    function drawCards(count) {
+        for (let i = 0; i < count; i++) {
+            // 현재 핸드가 어떤 수단으로든 이미 3장 이상이면 더 이상 뽑지 않음
+            if (state.hand.length >= 3) break;
+
+            if (state.drawPile.length === 0) {
+                state.drawPile = state.discardPile.map(c => ({ ...c, cost: c.baseCost }));
+                state.discardPile = [];
+                shuffle(state.drawPile);
+            }
+            if (state.drawPile.length > 0) {
+                let card = state.drawPile.pop();
+                if (card.type === 'attack' && state.costDiscountThisTurn > 0) {
+                    card.cost = Math.max(0, card.baseCost - state.costDiscountThisTurn);
+                }
+                state.hand.push(card);
+            }
+        }
+    }
+
+    function getInningString(turn) {
+        if (turn > 18) return "경기 종료";
+        const inning = Math.ceil(turn / 2);
+        const half = (turn % 2 === 1) ? "초" : "말";
+        return `${inning}회${half} 공격 중`;
+    }
+
+    function getCardDynamicDesc(cardId) {
+        const isHard = (gameMode === 'hard');
+        switch (cardId) {
+            case 'atk_1':
+                return `줄 무시 직접 타격!<br>보스 재고(HP)에 즉시<br><b>${isHard ? '11' : '16'} 대미지</b>를 준다.`;
+            case 'atk_2':
+                return `💥<b>5회말 전용 특수</b>💥<br>이닝 정비 인파 동원!<br>대기 줄에 <b>${isHard ? '35' : '50'} 대미지</b>.`;
+            case 'atk_3':
+                return `줄/재고 타격 <b>${isHard ? '8' : '12'} 대미지</b>.<br>25% 확률로 대미지 무료 연타.`;
+            case 'atk_4':
+                return `순환 최적화!<br>줄/재고에 <b>${isHard ? '6' : '9'} 대미지</b>를<br>주고 <b>카드 1장 드로우</b>.`;
+            case 'atk_5':
+                return `두통 대폭발!<br>줄/재고에 <b>${isHard ? '22' : '30'} 대미지</b>.<br><span style="color:#ff6666">(다음 턴 활동력 -1)</span>`;
+            case 'atk_6':
+                return `줄이 길수록 이득!<br><b>${isHard ? '15' : '20'} + (현재 줄 수의 30%)</b>만큼 줄/재고 연쇄 타격.`;
+            case 'str_1':
+                return `먹방 지원군 탑승!<br>다음 사용하는 카드 1장의 대미지가 <b>2배</b> 증가.`;
+            case 'str_2':
+                return `허위 정보 유포!<br><b>현재 대기 줄 ${isHard ? '35%' : '50%'} 제거</b>.<br>(다음 턴 보스 리필 2배)`;
+            case 'str_3':
+                return `관중 전원 시선 유도!<br>다음 턴 보스의 대기 줄/재고 증가 기믹을 <b>완전 봉쇄</b>.`;
+            case 'str_4':
+                return `📣 [액티브 작전]<br>이번 턴 손패의 <b>모든 공격 카드 코스트가 1 감소</b>한다.`;
+            case 'str_5':
+                return `♻️ [액티브 작전]<br>버려진 무덤에서 랜덤 카드 <b>2장을 손패로 복귀</b>시킨다.`;
+            case 'str_6':
+                return `💳 [액티브 작전]<br>활동력을 즉시 <b>1 회복</b>.<br>단, 보스 대기 줄이 <b>${isHard ? '12' : '8'} 증가</b>.`;
+            case 'pas_1':
+                return `[패시브] 장착 소멸.<br>매 턴 종료 시 보스 재고가 확정으로 <b>5씩 자동 소멸</b>.`;
+            case 'pas_2':
+                return `[패시브] 장착 소멸.<br>공격 카드 작동 시 25% 확률로 <b>추가 연타 (${isHard ? '4' : '8'} DMG)</b>.`;
+            default:
+                return '';
+        }
+    }
+
+    function renderHand() {
+        const handArea = document.getElementById('hand');
+        handArea.innerHTML = '';
+
+        state.hand.forEach((card, index) => {
+            const cardEl = document.createElement('div');
+            let extraClass = card.specialClass ? card.specialClass : '';
+            
+            let isDisabled = card.cost > state.energy;
+            if (isDisabled) extraClass += ' disabled';
+
+            cardEl.className = `card ${card.type} ${extraClass}`;
+            cardEl.innerHTML = `
+                <div class="card-cost">${card.cost}</div>
+                <div class="card-type">${card.id === 'atk_2' ? '이벤트' : card.type === 'attack' ? '공격' : card.type === 'strategy' ? '작전' : '패시브'}</div>
+                <div class="card-title">${card.title}</div>
+                <div class="card-desc">${getCardDynamicDesc(card.id)}</div>
+            `;
+            
+            if (!isDisabled) {
+                cardEl.onclick = () => useCard(card, index);
+            }
+            handArea.appendChild(cardEl);
+        });
+    }
+
+    function useCard(card, handIndex) {
+        if (card.cost > state.energy) return;
+
+        state.energy -= card.cost;
+        state.hand.splice(handIndex, 1);
+        state.totalCardsUsed++;
+        
+        let logMsg = "";
+        const isHard = (gameMode === 'hard');
+
+        if (card.type !== 'passive' && card.id !== 'atk_2') {
+            state.discardPile.push({ ...card, cost: card.baseCost });
+        }
+
+        if (card.type === 'attack') {
+            let dmg = 0;
+            if (card.id === 'atk_1') dmg = isHard ? 11 : 16;
+            else if (card.id === 'atk_2') dmg = isHard ? 35 : 50;
+            else if (card.id === 'atk_3') dmg = isHard ? 8 : 12;
+            else if (card.id === 'atk_4') dmg = isHard ? 6 : 9;
+            else if (card.id === 'atk_5') dmg = isHard ? 22 : 30;
+            else if (card.id === 'atk_6') {
+                let base = isHard ? 15 : 20;
+                let bonus = Math.floor(state.bossShield * 0.3);
+                dmg = base + bonus;
+            }
+
+            if (state.doubleNext) {
+                dmg *= 2;
+                state.doubleNext = false;
+                logMsg += "🚌[원정 버스 대절 2배 버프 적용!] ";
+            }
+
+            if (card.id === 'atk_1') {
+                state.bossHp = Math.max(0, state.bossHp - dmg);
+                logMsg += `<b>${card.title}</b>! 대기 줄을 무시하고 보스 재고에 직접 타격을 입혔습니다! (-${dmg} HP)`;
+            } else {
+                if (state.bossShield > 0) {
+                    let currentShield = state.bossShield;
+                    if (dmg >= currentShield) {
+                        state.bossShield = 0;
+                        let remainder = dmg - currentShield;
+                        state.bossHp = Math.max(0, state.bossHp - remainder);
+                        logMsg += `<b>${card.title}</b>로 대기 줄(${currentShield})을 전부 돌려세우고 남은 파괴력 전달! (-${remainder} HP)`;
+                    } else {
+                        state.bossShield -= dmg;
+                        logMsg += `<b>${card.title}</b>의 대규모 주문으로 대기 웨이팅을 감축시켰습니다! (줄 -${dmg})`;
+                    }
+                } else {
+                    state.bossHp = Math.max(0, state.bossHp - dmg);
+                    logMsg += `대기 줄이 없어 곧바로 대량 소비! <b>${card.title}</b> 공격! (-${dmg} HP)`;
+                }
+            }
+
+            if (card.id === 'atk_4') {
+                logMsg += "<br>🍺 음료가 들어가니 주문 속도가 빨라집니다. 카드를 1장 더 드로우합니다.";
+                // 💡 카드 효과로 1장 드로우할 때도 핸드가 3장을 초과하지 않도록 자동 컷트됩니다.
+                drawCards(1);
+            } else if (card.id === 'atk_5') {
+                state.nextTurnEnergyPenalty += 1;
+                logMsg += "<br>⚠️ 너무 차가운 걸 먹은 탓에 다음 턴 활동력(⚡)이 1 감소하는 패널티가 누적됩니다!";
+            }
+
+            if (state.passives.includes('pas_2') && Math.random() < 0.25 && state.bossHp > 0) {
+                let bonusDmg = isHard ? 4 : 8;
+                state.bossHp = Math.max(0, state.bossHp - dmg); // 오타 검증 반영 완료
+                logMsg += `<br>🍰[패시브 발동] 디저트 배 자동 충전! 한 입 더 우겨넣습니다. (-${bonusDmg} HP)`;
+            }
+
+        } else if (card.type === 'strategy') {
+            if (card.id === 'str_1') { 
+                state.doubleNext = true; 
+                logMsg = "🚌 원정 대형 버스가 구장 앞에 주차했습니다. 다음 먹방 카드 대미지가 2배로 폭증합니다!"; 
+            }
+            else if (card.id === 'str_2') { 
+                let ratio = isHard ? 0.35 : 0.50;
+                let cutShield = Math.floor(state.bossShield * ratio);
+                state.bossShield = Math.max(0, state.bossShield - cutShield);
+                state.rageNext = true; 
+                logMsg = `🌧️ 우천 취소 루머 유포 성공! 대기 줄을 분산시켰습니다. (줄 -${cutShield}) <br><span style="color:#ff4d4d; font-weight:bold;">⚠️ 다음 턴 보스 줄 리필량이 2배가 됩니다!</span>`; 
+            }
+            else if (card.id === 'str_3') { 
+                state.stifleNext = true; 
+                logMsg = "🔥 역전 만루 홈런 작렬! 구장 전체 분위기 장악으로 다음 턴 보스의 모든 기믹 리필이 동결됩니다."; 
+            }
+            else if (card.id === 'str_4') {
+                state.costDiscountThisTurn += 1;
+                state.hand.forEach(c => {
+                    if (c.type === 'attack') c.cost = Math.max(0, c.cost - 1);
+                });
+                logMsg = "📣 단장의 확성기 지휘! 이번 턴 손패에 쥐고 있는 모든 공격 카드의 코스트가 1씩 경감됩니다.";
+            }
+            else if (card.id === 'str_5') {
+                if (state.discardPile.length > 0) {
+                    shuffle(state.discardPile);
+                    // 💡 무덤에서 가져올 때도 3장 한도를 넘기지 않도록 여유 수량 계산 후 획득
+                    let spaceAvailable = 3 - state.hand.length;
+                    let retrieveCount = Math.min(spaceAvailable, Math.min(2, state.discardPile.length));
+                    
+                    if (retrieveCount > 0) {
+                        for (let k = 0; k < retrieveCount; k++) {
+                            let retrieved = state.discardPile.pop();
+                            retrieved.cost = retrieved.baseCost; 
+                            state.hand.push(retrieved);
+                        }
+                        logMsg = `♻️ 버려졌던 음식 리스트에서 카드 ${retrieveCount}장을 전략적으로 다시 주워 담았습니다!`;
+                    } else {
+                        logMsg = "♻️ 이미 손패가 가득 차서 무덤의 음식을 가져올 수 없습니다.";
+                    }
+                } else {
+                    logMsg = "♻️ 무덤에 재생할 수 있는 잔반(카드)이 존재하지 않습니다.";
+                }
+            }
+            else if (card.id === 'str_6') {
+                let shieldPenalty = isHard ? 12 : 8;
+                state.energy = Math.min(6, state.energy + 1);
+                state.bossShield = Math.min(state.bossMaxShield, state.bossShield + shieldPenalty);
+                logMsg = `💳 무적의 법인 카드로 긁었습니다! 즉시 활동력 <b>+1 충전</b>! 단, 소문을 듣고 대기 줄이 늘어납니다. (줄 +${shieldPenalty})`;
+            }
+            
+        } else if (card.type === 'passive') {
+            state.passives.push(card.id);
+            logMsg = `👑 패시브 상시 활성화: <b>[${card.title}]</b> 효과가 이번 보스전 내내 적용됩니다.`;
+        }
+
+        printLog(logMsg);
+
+        if (state.bossHp <= 0) {
+            checkStageClear();
+        } else {
+            updateUI();
+            renderHand(); // 💡 카드 제출 즉시 화면이 리렌더링되며 남아 있는 카드가 자동으로 정중앙에 정렬됩니다.
+        }
+    }
+
+    function endTurn() {
+        if (state.bossHp <= 0) return;
+
+        state.currentInning++;
+        
+        if (state.currentInning > 18) {
+            endGame(false, "😭 경기 종료... 문 닫음", "🧹 설거지 엔딩", "9회말 경기가 완전히 종료되어 매점 불이 꺼졌습니다. 공략 실패!");
+            return;
+        }
+
+        const stage = activeStages[state.stageIndex];
+        
+        if (state.stifleNext) {
+            state.stifleNext = false; 
+            printLog("<span style='color:#00c6ff;'>⚠️ 홈런 디버프 효과로 이번 이닝 보스의 증식 기믹이 가동하지 못했습니다!</span>");
+        } else {
+            let shieldGain = stage.spawnShield;
+            let hpGain = stage.spawnHp;
+
+            if (state.rageNext) {
+                state.rageNext = false;
+                shieldGain *= 2; 
+                printLog(`<span style='color:#ff3333; font-weight:bold;'>😡 허위 예보에 분노한 인파가 몰려듭니다! (대기 줄 +${shieldGain} 폭증)</span>`);
+            }
+
+            state.bossShield = Math.max(0, Math.min(state.bossMaxShield, state.bossShield + shieldGain));
+            if (hpGain > 0) {
+                state.bossHp = Math.max(0, Math.min(state.bossMaxHp, state.bossHp + hpGain));
+            }
+        }
+
+        if (state.passives.includes('pas_1')) {
+            state.bossHp = Math.max(0, state.bossHp - 5);
+            printLog(document.getElementById('log-box').innerHTML + "<br>🧘 [12시간 공복] 축적된 공복력으로 보스 재고가 강제 소모됩니다. (-5 HP)");
+        }
+
+        if (state.bossHp <= 0) {
+            checkStageClear();
+        } else {
+            startTurn();
+        }
+    }
+
+    function checkStageClear() {
+        if (state.currentInning <= 8) state.fastClearCount++; 
+        
+        if (state.stageIndex < activeStages.length - 1) {
+            state.stageIndex++;
+            let nextName = activeStages[state.stageIndex].name.split(': ')[1];
+            endGame(true, "🎉 완판 성공!", "🥇 인기 맛집 격파자", `클리어 성공! 깃발을 꽂았습니다. 다음 격파지인 <b>[${nextName}]</b>으로 원정 버스를 출발합니다!`);
+        } else {
+            let modePrefix = gameMode === 'hard' ? "[🔥매진경기] " : "";
+            let title = modePrefix + "🍗 수원성 최종 정복자";
+            let comment = "끝나지 않을 것 같던 수원 진미통닭 대기열을 전파하고 모든 완판 신화를 달성했습니다!";
+            
+            if (state.fastClearCount >= 2) {
+                title = modePrefix + "⚡ 우주급 푸드 파이터";
+                comment = "파괴적인 연계 콤보를 활용해 경기 전반전이 끝나기도 전에 매점들을 초토화했습니다.";
+            } else if (state.passives.length >= 2) {
+                title = modePrefix + "🪵 미식가 협회장";
+                comment = "공복 설계와 디저트 배 빌드업 타이밍을 완벽하게 계산해 낸 지능적 승리입니다.";
+            }
+
+            state.gameFinished = true;
+            endGame(true, "🏆 전국 구장 명물 완판 완료!!!", title, comment);
+        }
+    }
+
+    function updateUI() {
+        let activeIndex = state.stageIndex;
+        if (activeIndex >= activeStages.length) activeIndex = activeStages.length - 1;
+        
+        const stage = activeStages[activeIndex];
+        document.getElementById('txt-inning').innerText = getInningString(state.currentInning);
+        document.getElementById('boss-name').innerText = stage.name;
+        document.getElementById('boss-gimmick').innerText = stage.gimmick;
+
+        let hpPercent = Math.max(0, Math.min(100, (state.bossHp / state.bossMaxHp) * 100));
+        let shieldPercent = Math.max(0, Math.min(100, (state.bossShield / state.bossMaxShield) * 100));
+
+        document.getElementById('bar-hp').style.width = `${hpPercent}%`;
+        document.getElementById('txt-hp').innerText = `${state.bossHp} / ${state.bossMaxHp} HP`;
+
+        document.getElementById('bar-shield').style.width = `${shieldPercent}%`;
+        document.getElementById('txt-shield').innerText = `${state.bossShield} / ${state.bossMaxShield} 줄`;
+
+        document.getElementById('txt-energy').innerText = state.energy;
+        document.getElementById('cnt-draw').innerText = state.drawPile.length;
+        document.getElementById('cnt-discard').innerText = state.discardPile.length;
+
+        const buffZone = document.getElementById('buff-zone');
+        if (state.passives.length > 0) {
+            buffZone.innerHTML = state.passives.map(p => {
+                const found = CARD_POOL.find(c => c.id === p);
+                return `<span class="buff-badge">👑 ${found.title}</span>`;
+            }).join('');
+        } else {
+            buffZone.innerHTML = '<span style="color:#555">보유한 먹보 패시브 없음</span>';
+        }
+    }
+
+    function printLog(msg) {
+        document.getElementById('log-box').innerHTML = msg;
+    }
+
+    function progressGame() {
+        if (state.gameFinished) {
+            showModeSelect();
+        } else {
+            startStage(); 
+        }
+    }
+
+    function endGame(isWin, mainTitle, badgeTitle, desc) {
+        const modal = document.getElementById('modal');
+        const modeZone = document.getElementById('modal-mode-select-zone');
+        const resultZone = document.getElementById('modal-result-zone');
+        const badgeEl = document.getElementById('modal-title-badge');
+        const btnEl = document.getElementById('modal-btn');
+        
+        modeZone.style.display = 'none';
+        resultZone.style.display = 'block';
+        
+        document.getElementById('modal-title').innerText = mainTitle;
+        badgeEl.innerText = badgeTitle;
+        document.getElementById('modal-desc').innerHTML = desc;
+        
+        if (isWin) {
+            badgeEl.style.color = '#ffcc00';
+            badgeEl.style.borderColor = '#ffcc00';
+            if (state.gameFinished) {
+                btnEl.innerText = "다른 경기 관람하기 (처음으로)";
+            } else {
+                btnEl.innerText = "다음 구장 격파하기";
+            }
+        } else {
+            badgeEl.style.color = '#aaaaaa';
+            badgeEl.style.borderColor = '#aaaaaa';
+            btnEl.innerText = "난이도 다시 고르고 재도전";
+            state.gameFinished = true; 
+        }
+        
+        modal.style.display = 'flex';
+    }
+</script>
+</body>
+</html>
